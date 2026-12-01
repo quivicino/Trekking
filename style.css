@@ -958,3 +958,24 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .pi-sent::after { content: "›"; margin-left: 2px; font: 700 16px/1 var(--font-body); color: var(--col, var(--percorso)); }
 .pi-usati { row-gap: 8px; }
 .pi-usati { max-height: none; overflow: visible; padding: 2px 2px 5px; }
+
+/* ---- v44: tema comune Qui (qui-tema.css), colori scelti col Simulatore grafica Qui ---- */
+:root { --accento: #b40aff; --qui-blu: #b400ff; --qui-campo: rgba(255,255,255,0.35); }
+@media (prefers-color-scheme: dark) { :root { --qui-campo: rgba(0,0,0,0.35); } }
+/* barra in alto: inizio #000000, centro #161d16, fine #11d027 */
+body .topbar { background: linear-gradient(90deg, #000000 0%, #0b0f0b 18%, #161d16 37%, #14771f 62%, #12b524 87%, #11d027 100%); }
+/* pulsanti in basso: opacità 70% */
+.fab-azioni .pill-azione.blu { background: rgba(13, 12, 242, 0.7); }
+.fab-azioni .pill-azione.accento { background: color-mix(in srgb, var(--accento) 70%, transparent); }
+/* niente bordino bianco sui tasti */
+.topbar .barra-btn, .topbar .cat-btn, .topbar .raggio select, .topbar .carb select { box-shadow: none; }
+.fab-azioni .pill-azione { box-shadow: var(--ombra); }
+/* nella guida il pulsante Fontanella resta blu come sulla mappa */
+.g-pill.blu { background: #0d0cf2; }
+/* tasti circolari sulla mappa (posizione, aggiorna) */
+.fab-col .fab:not(.fab-nero) { background: #ffffff; color: #b400ff; }
+/* barre di Android (ora e tasti) sempre nere */
+html { background: #000; }
+body::before, body::after { content: ""; position: fixed; left: 0; right: 0; z-index: 5000; background: #000; pointer-events: none; }
+body::before { top: 0; height: env(safe-area-inset-top, 0px); }
+body::after { bottom: 0; height: env(safe-area-inset-bottom, 0px); }
