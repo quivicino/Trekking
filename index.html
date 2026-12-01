@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Qui-Trekking</title>
   <meta name="description" content="Sentieri CAI con difficoltà, lunghezza e dislivello, rifugi, bivacchi e fontanelle vicino a te, da OpenStreetMap">
-  <meta name="theme-color" content="#2d5a27">
+  <meta name="theme-color" content="#000000">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="favicon-64.png" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -17,7 +17,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=38">
+  <link rel="stylesheet" href="style.css?v=44">
+  <link rel="stylesheet" href="qui-tema.css?v=1">
 </head>
 <body>
   <div class="app">
@@ -164,8 +165,8 @@
       </div>
 
       <div class="fab-azioni">
-        <button class="pill-azione rifugio" id="btn-rifugio" type="button" title="Il rifugio più vicino" aria-label="Mostra la baita più vicina: il rifugio, aperto se possibile">Baita più vicina</button>
-        <button class="pill-azione acqua" id="btn-acqua" type="button" title="La fontanella più vicina" aria-label="Mostra la fontanella più vicina">Fontanella più vicina</button>
+        <button class="pill-azione accento" id="btn-rifugio" type="button" title="Il rifugio più vicino" aria-label="Mostra la baita più vicina: il rifugio, aperto se possibile">Baita più vicina</button>
+        <button class="pill-azione blu" id="btn-acqua" type="button" title="La fontanella più vicina" aria-label="Mostra la fontanella più vicina">Fontanella più vicina</button>
       </div>
     </main>
 
@@ -361,8 +362,8 @@
             <li><span class="g-segno"><span class="g-fab nero"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="4.5" cy="6" r="1.6" fill="currentColor"/><circle cx="4.5" cy="12" r="1.6" fill="currentColor"/><circle cx="4.5" cy="18" r="1.6" fill="currentColor"/></svg></span></span><div><b>Elenco</b>: apre la pagina con tutti i sentieri e i punti vicini e le impostazioni.</div></li>
             <li><span class="g-segno"><span class="g-fab"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span><div><b>Aggiorna</b>: riscarica subito i dati da OpenStreetMap.</div></li>
             <li><span class="g-segno"><span class="btn-help g-help">HELP</span></span><div><b>HELP</b> (in alto nella pagina Elenco, accanto alla X): apre questa pagina.</div></li>
-            <li><span class="g-segno"><span class="g-pill rifugio">Baita più vicina</span></span><div><b>Baita più vicina</b> (in basso a sinistra): porta la mappa sul rifugio più vicino aperto; se nessuno risulta aperto, sul più vicino; se non ci sono rifugi, sul bivacco più vicino.</div></li>
-            <li><span class="g-segno"><span class="g-pill acqua">Fontanella più vicina</span></span><div><b>Fontanella più vicina</b>: porta la mappa sulla fontanella di acqua potabile più vicina.</div></li>
+            <li><span class="g-segno"><span class="g-pill accento">Baita più vicina</span></span><div><b>Baita più vicina</b> (in basso a sinistra): porta la mappa sul rifugio più vicino aperto; se nessuno risulta aperto, sul più vicino; se non ci sono rifugi, sul bivacco più vicino.</div></li>
+            <li><span class="g-segno"><span class="g-pill blu">Fontanella più vicina</span></span><div><b>Fontanella più vicina</b>: porta la mappa sulla fontanella di acqua potabile più vicina.</div></li>
           </ul>
           <p>Per ingrandire o rimpicciolire la mappa usa due dita.</p>
         </section>
