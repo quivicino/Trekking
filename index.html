@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="style.css?v=44">
   <link rel="stylesheet" href="qui-tema.css?v=1">
+  <script src="colori-notturni.js?v=2" data-chiave="trekking.notturni"></script>
 </head>
 <body>
   <div class="app">
@@ -230,6 +231,14 @@
           </select>
         </label>
 
+        <label class="auto" for="notturni">
+          <span>COLORI NOTTURNI</span>
+          <select id="notturni">
+            <option value="0" selected>No</option>
+            <option value="1">Sì</option>
+          </select>
+        </label>
+
         <label class="auto" for="lettura" id="riga-lettura">
           <span>LETTURA VOCALE</span>
           <select id="lettura">
@@ -391,7 +400,7 @@
 
         <section id="g-elenco">
           <h3>La pagina Elenco e le impostazioni</h3>
-          <p>In alto una riga dice cosa sta facendo l'app e quando sono stati scaricati i dati. Le quattro impostazioni qui sotto stanno nel pulsante <b>IMPOSTAZIONI</b>: all'apertura è chiuso e mostra un riassunto delle scelte (per esempio «refresh spento · Topografica»); toccalo per aprirle o richiuderle.</p>
+          <p>In alto una riga dice cosa sta facendo l'app e quando sono stati scaricati i dati. Le impostazioni qui sotto stanno nel pulsante <b>IMPOSTAZIONI</b>: all'apertura è chiuso e mostra un riassunto delle scelte (per esempio «refresh spento · Topografica»); toccalo per aprirle o richiuderle.</p>
           <dl class="g-def">
             <dt>AUTO-REFRESH</dt>
             <dd>Ogni 30, 60 o 120 secondi l'app torna sulla tua posizione e ricalcola sentieri e punti vicini. <b>0</b> la spegne: a ogni avvio è spenta, così l'app riparte dall'<b>ultima posizione</b> guardata; tocca il pulsante della posizione per tornare su di te.
@@ -400,6 +409,8 @@
             <dd>Un <b>bing</b> a ogni aggiornamento; <b>due note che scendono</b> se i dati non si possono scaricare.</dd>
             <dt>MAPPA</dt>
             <dd><b>Topografica</b> mostra curve di livello, cime e sentieri (OpenTopoMap); <b>Stradale</b> la cartina di OpenStreetMap, anche con i <b>nomi grandi</b>; <b>Satellite</b> le foto aeree.</dd>
+            <dt>COLORI NOTTURNI</dt>
+            <dd><b>Sì</b>: quando il telefono è in tema scuro anche l'app passa ai colori notturni. <b>No</b>: l'app resta sempre con i colori di giorno. Parte da No.</dd>
             <dt>LETTURA VOCALE</dt>
             <dd>Quando tocchi un sentiero o un segnaposto, l'app legge ad alta voce nome, difficoltà, lunghezza e distanza. A ogni avvio è spenta. L'app usa da sola la voce italiana più naturale installata sul telefono. Per averne una migliore sull'iPhone vai in <b>Impostazioni › Accessibilità › Contenuto letto › Voci › Italiano</b>, tocca <b>Alice</b> o <b>Federica</b> e scarica la versione <b>Premium</b> (o <b>Migliorata</b>), poi chiudi e riapri l'app.</dd>
           </dl>
@@ -464,7 +475,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="config.js?v=43"></script>
+  <script src="config.js?v=44"></script>
   <script src="core.js?v=26"></script>
   <script src="app.js?v=43"></script>
   <script src="installa.js?v=20"></script>
