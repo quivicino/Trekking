@@ -5,6 +5,8 @@
  *
  * OSM2CAI va interrogato un sentiero alla volta: si riparte dal file già pubblicato sul sito e si
  * richiedono solo i sentieri nuovi o cambiati (l'elenco dice quando è cambiato ciascuno).
+ * OSM2CAI ogni notte cambia la data di circa 7.500 sentieri senza cambiarne il contenuto: un sentiero già
+ * scaricato negli ultimi GIORNI_RICONTROLLO giorni si tiene com'è, anche se la sua data è cambiata.
  * Se OSM2CAI non risponde resta il file pubblicato; se manca anche quello, l'app fa a meno di questi dati.
  *
  * Uso: node aggiorna_cai.js   (variabili d'ambiente: SITO, MINUTI_MAX=45)
@@ -28,6 +30,11 @@ const USER_AGENT = "Qui-Trekking/1.0 (https://github.com/quivicino/Trekking)";
 // OSM2CAI accetta 60 richieste al minuto: una alla volta, poco più di una al secondo.
 // La prima volta (circa 4.000 sentieri) ci vogliono più giri; poi solo i pochi cambiati.
 const PAUSA_MS = 1050;
+// un sentiero già scaricato si richiede di nuovo, se la sua data è cambiata, solo dopo questi giorni
+const GIORNI_RICONTROLLO = +process.env.GIORNI_RICONTROLLO || 7;
+// giorni dal 1/1/1970: "c" = giorno in cui abbiamo scaricato il sentiero (numero corto, il file lo legge anche l'app)
+const giorno = (t) => Math.floor(t / 86400000);
+const OGGI = giorno(Date.now());
 const scadenza = Date.now() + (+process.env.MINUTI_MAX || 45) * 60000;
 const attendi = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -56,7 +63,7 @@ const minuti = (v) => (isFinite(+v) && +v > 0 ? Math.round(+v) : undefined);
 const metri = (v) => (v != null && v !== "" && isFinite(+v) ? Math.round(+v) : undefined);
 
 function riduci(id, agg, p) {
-  const v = { id: +id, u: agg };
+  const v = { id: +id, u: agg, c: OGGI };
   const s = stato(p.issues_status);
   if (s) v.s = s;
   const nota = String(p.issues_description || "").trim();
@@ -118,12 +125,22 @@ async function main() {
   const perId = new Map(Object.entries(vecchi).map(([rel, v]) => [String(v.id), [rel, v]]));
   const sentieri = {};
   const daChiedere = [];
+  // quando l'abbiamo scaricato: "c", oppure (dati vecchi, senza "c") la data di modifica che aveva allora
+  const scaricato = (v) => (v.c != null ? v.c : giorno(Date.parse(String(v.u || "").replace(" ", "T") + "Z")) || 0);
+  let recenti = 0;
   for (const id of ids) {
     const prima = perId.get(id);
     if (prima && prima[1].u === elenco[id]) sentieri[prima[0]] = prima[1];
+    else if (prima && OGGI - scaricato(prima[1]) < GIORNI_RICONTROLLO) { sentieri[prima[0]] = prima[1]; recenti++; }
     else daChiedere.push(id);
   }
-  console.log(`  da richiedere (nuovi o cambiati): ${daChiedere.length}`);
+  // prima i sentieri nuovi, poi quelli scaricati da più tempo
+  daChiedere.sort((a, b) => {
+    const pa = perId.get(a), pb = perId.get(b);
+    return (pa ? scaricato(pa[1]) + 1 : 0) - (pb ? scaricato(pb[1]) + 1 : 0);
+  });
+  console.log(`  da richiedere (nuovi, o cambiati e scaricati più di ${GIORNI_RICONTROLLO} giorni fa): ${daChiedere.length}` +
+    ` (nuovi ${daChiedere.filter((id) => !perId.has(id)).length}); data cambiata ma scaricati da poco: ${recenti}`);
 
   let fatti = 0, errori = 0;
   while (daChiedere.length && Date.now() < scadenza) {
