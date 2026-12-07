@@ -758,7 +758,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .perc-pin.qui { background: var(--percorso); width: 18px; height: 18px; }
 .percorso-opz { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 14px; color: var(--testo-2); }
 .percorso-opz label { display: flex; align-items: center; gap: 8px; }
-.percorso-opz select {
+.percorso-opz select, .percorso-opz input[type="date"] {
   height: 36px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--bordo);
   background: var(--superficie); color: var(--testo); font: 600 15px var(--font-body);
 }
@@ -769,6 +769,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .btn-perc-vai:disabled { opacity: .7; cursor: progress; }
 .perc-errore { margin: 0; color: var(--pieno); font-weight: 600; font-size: 14px; }
 .perc-errore[hidden] { display: none; }
+.percorso-opz input[type="date"] { min-width: 9.5em; }
 .perc-nota { margin: 0; font-size: 12px; color: var(--testo-2); }
 .scelta-mappa { cursor: crosshair; }
 .scelta-mappa .leaflet-interactive { cursor: crosshair; }
@@ -979,3 +980,47 @@ html { background: #000; }
 body::before, body::after { content: ""; position: fixed; left: 0; right: 0; z-index: 5000; background: #000; pointer-events: none; }
 body::before { top: 0; height: env(safe-area-inset-top, 0px); }
 body::after { bottom: 0; height: env(safe-area-inset-bottom, 0px); }
+
+/* ---- v46: meteo del percorso nel riquadro (Open-Meteo) ---- */
+.pi-sotto { gap: 8px; }
+.pi-btn-meteo[aria-expanded="true"] { background: var(--blu); color: var(--su-colore); }
+.pi-meteo { margin: 6px 0 2px; padding-top: 6px; border-top: 1px solid var(--bordo); font-size: 13px; color: var(--testo-2); }
+/* il riquadro del percorso non esce mai dallo schermo: se è più alto, scorre con il dito */
+.percorso-info { max-height: calc(100% - 100px - env(safe-area-inset-bottom, 0px)); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.pm-zero { margin: 2px 0 0; }
+.pm-ore-tit { margin: 6px 0 0; font-weight: 600; }
+.pi-meteo[hidden] { display: none; }
+.pm-testa { font: 700 14px/1.2 var(--font-display); color: var(--testo); margin-bottom: 4px; }
+.pm-riga { display: grid; grid-template-columns: 1.6em 1fr auto; gap: 2px 8px; align-items: center; padding: 4px 0; }
+.pm-riga + .pm-riga { border-top: 1px dashed var(--bordo); }
+.pm-ico { font-size: 20px; line-height: 1; grid-row: span 2; }
+.pm-nome { color: var(--testo); font-weight: 700; }
+.pm-nome small { font-weight: 500; color: var(--testo-2); }
+.pm-t { font: 700 15px/1 var(--font-display); color: var(--testo); text-align: right; }
+.pm-det { grid-column: 2 / 4; line-height: 1.3; }
+.pm-ore { display: flex; justify-content: space-between; gap: 4px; margin: 4px 0 2px; text-align: center; }
+.pm-ore div { flex: 1; line-height: 1.25; }
+.pm-ore b { display: block; font-size: 16px; }
+.pm-ore small { display: block; }
+.pm-avviso { margin: 4px 0; padding: 5px 8px; border-radius: 8px; background: #fff3d6; color: #6b4a00; font-weight: 600; line-height: 1.3; }
+.pm-fonte { margin: 4px 0 0; font-size: 11px; }
+.pi-apri { display: inline-flex; align-items: center; gap: 2px; min-height: 30px; padding: 0 6px 0 0; border: 0; background: none; color: var(--testo); font: 600 13px var(--font-body); cursor: pointer; }
+.pi-apri svg { transition: transform .15s; color: var(--testo-2); }
+.pi-usati.chiusi .pi-apri svg { transform: rotate(-90deg); }
+.pi-usati.chiusi .pi-sent { display: none; }
+/* con il meteo aperto il riquadro è alto: i pulsanti Baita e Fontanella si tolgono di mezzo */
+.fab-azioni.via { display: none; }
+/* ---- v46: immagine Sentinel-2 della zona del percorso ---- */
+.pi-sat { margin: 6px 0 2px; padding-top: 6px; border-top: 1px solid var(--bordo); font-size: 13px; color: var(--testo-2); }
+.pi-sat[hidden] { display: none; }
+.ps-date { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 4px 0 6px; }
+.ps-date button { min-height: 30px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--bordo); background: var(--superficie); color: var(--testo); font: 600 13px var(--font-body); }
+.ps-date button[aria-pressed="true"] { background: var(--blu); border-color: var(--blu); color: var(--su-colore); }
+.ps-img { position: relative; border-radius: 10px; overflow: hidden; background: #1b1f24; }
+.ps-img img { display: block; width: 100%; height: auto; }
+.ps-img svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.ps-img .ps-traccia { fill: none; stroke: #d61f8c; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.ps-img .ps-alone { fill: none; stroke: #fff; stroke-width: 6; stroke-linejoin: round; stroke-linecap: round; opacity: .85; vector-effect: non-scaling-stroke; }
+.ps-img .ps-pin { stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.ps-attesa { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-weight: 600; background: rgba(0,0,0,.35); }
+.ps-attesa[hidden] { display: none; }
