@@ -5,6 +5,14 @@ window.QT_CONFIG = {
   // Versione dell'app, mostrata in fondo alla pagina Elenco. Aumentala a ogni aggiornamento.
   versione: "46",
 
+  // Immagine satellitare Sentinel-2 della zona del percorso (Copernicus Data Space, Sentinel Hub WMS).
+  // L'ID è di una configurazione «Simple Sentinel-2 L2A template»: è visibile a tutti e ogni immagine usa la quota gratuita dell'account.
+  sentinelInstanceId: "6d349c7e-dc3e-4fa4-bfcf-76c008dbeee8",
+  sentinelLayer: "TRUE_COLOR",
+  // giorni indietro in cui cercare immagini (se non ce ne sono, si allarga a 30) e nuvole massime in %
+  sentinelGiorni: 10,
+  sentinelMaxNuvole: 30,
+
   // Raggio di ricerca iniziale in metri (modificabile anche dall'app)
   raggioMetri: 15000,
 

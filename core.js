@@ -1028,13 +1028,85 @@
     return { usati: tenuti, fuori, segnatiAltri, seg };
   }
 
+  // ---- Meteo lungo il percorso (Open-Meteo, gratis senza chiave, CC BY 4.0) ----
+  /** Punti dove chiedere il meteo: partenza, punto più alto (se diverso), arrivo */
+  function puntiMeteo(perc) {
+    const n = perc.punti.length, q = perc.quote || [];
+    const punto = (i, nome) => ({ nome, i, lat: perc.punti[i][0], lon: perc.punti[i][1], q: q[i] != null ? Math.round(q[i]) : null });
+    const out = [punto(0, "Partenza")];
+    let iMax = -1;
+    q.forEach((v, i) => { if (v != null && (iMax < 0 || v > q[iMax])) iMax = i; });
+    const lontano = (a, b) => distanza(a.lat, a.lon, b.lat, b.lon) > 500 || Math.abs((a.q || 0) - (b.q || 0)) > 150;
+    const arrivo = punto(n - 1, "Arrivo");
+    if (iMax > 0 && iMax < n - 1) {
+      const alto = punto(iMax, "Punto più alto");
+      if (lontano(alto, out[0]) && lontano(alto, arrivo)) out.push(alto);
+    }
+    if (lontano(arrivo, out[0])) out.push(arrivo);
+    return out;
+  }
+  const VARIABILI_METEO = "temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,freezing_level_height";
+  function urlMeteo(punti, data) {
+    const f = (k) => punti.map((p) => p[k]).join(",");
+    let u = "https://api.open-meteo.com/v1/forecast?latitude=" + punti.map((p) => p.lat.toFixed(4)).join(",") +
+      "&longitude=" + punti.map((p) => p.lon.toFixed(4)).join(",");
+    if (punti.every((p) => p.q != null)) u += "&elevation=" + f("q");
+    return u + "&hourly=" + VARIABILI_METEO + "&timezone=Europe%2FRome&start_date=" + data + "&end_date=" + data + "&wind_speed_unit=kmh";
+  }
+  /** Codici meteo WMO → [emoji, testo] */
+  function tempoWmo(c) {
+    if (c == null) return ["·", ""];
+    if (c === 0) return ["☀️", "sereno"];
+    if (c <= 2) return ["🌤️", "poco nuvoloso"];
+    if (c === 3) return ["☁️", "nuvoloso"];
+    if (c <= 48) return ["🌫️", "nebbia"];
+    if (c <= 57) return ["🌦️", "pioviggine"];
+    if (c <= 67) return ["🌧️", c >= 66 ? "pioggia gelata" : "pioggia"];
+    if (c <= 77) return ["🌨️", "neve"];
+    if (c <= 82) return ["🌦️", "rovesci"];
+    if (c <= 86) return ["🌨️", "rovesci di neve"];
+    return ["⛈️", "temporale"];
+  }
+  // gravità del codice, per scegliere il "tempo peggiore" delle ore di cammino
+  function gravitaWmo(c) { return c == null ? -1 : c >= 95 ? 100 : c >= 71 && c <= 77 || c >= 85 && c <= 86 ? 90 : c >= 51 ? 50 + (c % 10) : c >= 45 ? 30 : c; }
+  /** Risposta di Open-Meteo (oggetto o lista) → riassunto per punto nelle ore 8–18 e ore pari 8…18 */
+  function leggiMeteo(dati, punti) {
+    const lista = Array.isArray(dati) ? dati : [dati];
+    return punti.map((p, k) => {
+      const h = lista[k] && lista[k].hourly;
+      if (!h || !h.time) return Object.assign({}, p, { ok: false });
+      const ore = h.time.map((t, i) => ({
+        ora: +t.slice(11, 13), t: h.temperature_2m[i], pp: h.precipitation_probability ? h.precipitation_probability[i] : null,
+        mm: h.precipitation[i], c: h.weather_code[i], v: h.wind_speed_10m[i], r: h.wind_gusts_10m[i],
+        zero: h.freezing_level_height ? h.freezing_level_height[i] : null
+      }));
+      const giorno = ore.filter((o) => o.ora >= 8 && o.ora <= 18);
+      const num = (a) => a.filter((x) => x != null && isFinite(x));
+      const tt = num(giorno.map((o) => o.t)), zz = num(giorno.map((o) => o.zero));
+      let peggio = null;
+      giorno.forEach((o) => { if (!peggio || gravitaWmo(o.c) > gravitaWmo(peggio.c)) peggio = o; });
+      const primo = giorno.find((o) => gravitaWmo(o.c) >= 50);
+      return Object.assign({}, p, {
+        ok: tt.length > 0,
+        tmin: tt.length ? Math.round(Math.min(...tt)) : null, tmax: tt.length ? Math.round(Math.max(...tt)) : null,
+        mm: Math.round(num(giorno.map((o) => o.mm)).reduce((a, b) => a + b, 0) * 10) / 10,
+        pp: num(giorno.map((o) => o.pp)).length ? Math.max(...num(giorno.map((o) => o.pp))) : null,
+        raffiche: num(giorno.map((o) => o.r)).length ? Math.round(Math.max(...num(giorno.map((o) => o.r)))) : null,
+        zero: zz.length ? Math.round(Math.min(...zz) / 50) * 50 : null,
+        peggio: peggio ? peggio.c : null, dalle: primo ? primo.ora : null,
+        ore: ore.filter((o) => o.ora >= 8 && o.ora <= 18 && o.ora % 2 === 0)
+      });
+    });
+  }
+
   const API = {
     distanza, formattaDistanza, formattaKm, formattaQuota, formattaOre, DIFFICOLTA, ORDINE_DIFF, difficolta,
     TIPI, RAGGIO_RISTORO, SOLO_VICINO, RAGGIO_WEBCAM, linkWebcam, associaWebcam, LOCALI, IMPIANTI, durataCorsa, tipoDaTag, compatta, distanzaDaTraccia, vicinoAiSentieri, leggiSimbolo, svgSimbolo, SIMBOLO_CAI, unisciTratti, lunghezzaLinea, metriDaTag, minutiDaTag,
     compattaSentiero, puntoPiuVicino, rotta, scartoRotte, puntoCardinale, guidaSentiero, estremita, campioni, dislivello, tempoStimato, caiCoerente, titoloSentiero, sottotitoloSentiero,
     leggiOrari, statoApertura, testoApertura, orariLeggibili, riquadro, queryOverpass, leggiRisposta,
     preparaPunti, prepareSentieri, capitalizza, nomeTipo, titolo,
-    daMercatore, tracciaWmt, capiPercorso, fileTraccia, nomeFile, FORMATI, fondoDaTag, leggiBrouter, serieProfilo, sentieriUsati
+    daMercatore, tracciaWmt, capiPercorso, fileTraccia, nomeFile, FORMATI, fondoDaTag, leggiBrouter, serieProfilo, sentieriUsati,
+    puntiMeteo, urlMeteo, tempoWmo, leggiMeteo
   };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else root.QT = API;

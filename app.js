@@ -1733,6 +1733,7 @@
     });
   }
   function tempoPercorso(p) { return QT.tempoStimato(p.metri, p.su || 0, p.giu || 0); }
+  let sentieriChiusi = leggiPref("percSentieriChiusi", "0") === "1";
   function aggiornaModoPercorso() {
     const p = percorsoAttivo();
     // il nome del percorso è il titolo del riquadro; la barra in alto compare solo con il riquadro chiuso
@@ -1758,7 +1759,7 @@
       const kmCorti = (m) => QT.formattaDistanza(m);
       const righe = [];
       righe.push(u.usati.length
-        ? `<div class="pi-usati"><span class="pi-etic">Sentieri usati</span>${u.usati.map((x, i) =>
+        ? `<div class="pi-usati${sentieriChiusi ? " chiusi" : ""}"><button type="button" class="pi-etic pi-apri" aria-expanded="${!sentieriChiusi}" title="${sentieriChiusi ? "Mostra" : "Nascondi"} i sentieri usati">Sentieri usati${sentieriChiusi ? ` (${u.usati.length})` : ""}<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>${u.usati.map((x, i) =>
           `<button type="button" class="pi-sent" data-i="${i}" style="--col:${coloreSentiero(i)}">${segnavia(x.s, 22)}<span>${esc(x.s.r || QT.titoloSentiero(x.s))}</span><small>${kmCorti(x.metri)}</small></button>`).join("")}</div>`
         : '<p class="pi-avviso">Nessun sentiero CAI dell\'app su questo percorso.</p>');
       if (u.segnatiAltri >= 80) righe.push(`<p class="pi-nota">e ${kmCorti(u.segnatiAltri)} su altri sentieri segnati, fuori dalla zona caricata</p>`);
@@ -1776,7 +1777,7 @@
   // i pulsanti rotondi in basso a sinistra salgono sopra il riquadro del profilo
   function posizionaAzioni() {
     const box = $("percorso-info"), az = document.querySelector(".fab-azioni");
-    if (!az) return;
+    if (!az || !az.offsetParent) return;
     // misurato sullo schermo: sull'iPhone il riquadro sta più in alto per la barra di sistema in basso (safe area)
     if (box.hidden) { az.style.bottom = ""; return; }
     const sotto = az.offsetParent.getBoundingClientRect().bottom - box.getBoundingClientRect().top;
@@ -1788,6 +1789,7 @@
   // Croce del riquadro: lo chiude, il percorso resta sulla mappa; si riapre toccando la barra in alto
   let infoChiusa = false;
   $("btn-pi-chiudi").addEventListener("click", () => {
+    nascondiMeteo(); nascondiSat();
     infoChiusa = true;
     aggiornaModoPercorso();
     posizionaAzioni();
@@ -1870,6 +1872,7 @@
   // Esce dal percorso a piedi (e dalla sua navigazione)
   function chiudiPercorso() {
     if (!stato.percorso) return;
+    nascondiMeteo(); nascondiSat();
     stato.percorso = null;
     disegnaPercorso();
     if (scelto && scelto.percorso) scegliSentiero(null, true);
@@ -1894,6 +1897,7 @@
   // Avvia il percorso: la linea sulla mappa, il profilo in basso e la navigazione con la freccia
   function avviaPercorso(r, da, a, profilo, data) {
     infoChiusa = false;
+    nascondiMeteo(); nascondiSat();
     stato.percorso = Object.assign(r, { da: da.nome, daGps: !!da.gps, a: a.nome, profilo, data });
     disegnaPercorso();
     aggiornaModoPercorso();
@@ -1967,7 +1971,14 @@
     const da = puntoCampo("perc-da"), a = puntoCampo("perc-a");
     impostaCampo("perc-da", a); impostaCampo("perc-a", da);
   });
+  // «Sentieri usati» si chiude e si riapre con un tocco (scelta ricordata)
   $("pi-fondo").addEventListener("click", (e) => {
+    if (e.target.closest(".pi-apri")) {
+      sentieriChiusi = !sentieriChiusi;
+      salvaPref("percSentieriChiusi", sentieriChiusi ? "1" : "0");
+      aggiornaModoPercorso();
+      return;
+    }
     const b = e.target.closest(".pi-sent");
     const p = percorsoAttivo();
     if (b && p && p.usati && p.usati[+b.dataset.i]) mostraSentiero(p.usati[+b.dataset.i].s);
@@ -1977,6 +1988,167 @@
     if (!p) return;
     const nome = (p.daGps ? "Percorso" : p.da) + " - " + p.a;
     consegnaFile(QT.fileTraccia([p.punti], nome, "gpx", { fonte: "Percorso a piedi calcolato da BRouter, dati © OpenStreetMap" }), QT.nomeFile(nome, "gpx"), QT.FORMATI.gpx.tipo);
+  });
+
+  // Meteo del percorso: Open-Meteo per partenza, punto più alto e arrivo, nel giorno scelto (ore 8–18)
+  const cacheMeteo = new Map();
+  function testoMeteo(p, m) {
+    const [ico, txt] = QT.tempoWmo(m.peggio);
+    const det = [esc(txt)];
+    if (m.dalle != null) det[0] += " dalle " + m.dalle;
+    if (m.mm > 0 || m.pp) det.push(`💧 ${String(m.mm).replace(".", ",")} mm${m.pp != null ? ` (${m.pp}%)` : ""}`);
+    if (m.raffiche != null) det.push(`💨 raffiche ${m.raffiche} km/h`);
+    return `<div class="pm-riga"><span class="pm-ico" aria-hidden="true">${ico}</span>` +
+      `<span class="pm-nome">${esc(m.nome)}${m.q != null ? ` <small>${QT.formattaQuota(m.q)}</small>` : ""}</span>` +
+      `<span class="pm-t">${m.tmin}° / ${m.tmax}°</span><span class="pm-det">${det.join(" · ")}</span></div>`;
+  }
+  function disegnaMeteo(p, lista) {
+    const box = $("pi-meteo");
+    const buoni = lista.filter((m) => m.ok);
+    if (!buoni.length) { box.innerHTML = `<p class="pm-avviso">Previsioni non disponibili per questa data.</p>`; return; }
+    const alto = buoni.reduce((a, b) => ((b.q || 0) > (a.q || 0) ? b : a));
+    const avvisi = [];
+    const zero = Math.min(...buoni.map((m) => m.zero).filter((z) => z != null));
+    if (buoni.some((m) => m.peggio >= 95)) avvisi.push("Temporali previsti: parti presto e tieni d'occhio il cielo.");
+    if (alto.raffiche >= 60) avvisi.push(`Vento forte in quota: raffiche fino a ${alto.raffiche} km/h.`);
+    if (isFinite(zero) && p.max != null && zero < p.max) avvisi.push(`Zero termico verso ${QT.formattaQuota(zero)}, sotto il punto più alto (${QT.formattaQuota(p.max)}): possibile ghiaccio o neve.`);
+    const ore = alto.ore.map((o) => `<div><small>${o.ora}</small><b aria-hidden="true">${QT.tempoWmo(o.c)[0]}</b>${Math.round(o.t)}°</div>`).join("");
+    box.innerHTML = `<div class="pm-testa">Meteo ${esc(dataLeggibile(p.data))}, ore 8–18</div>` +
+      avvisi.map((a) => `<p class="pm-avviso">⚠ ${esc(a)}</p>`).join("") +
+      lista.filter((m) => m.ok).map((m) => testoMeteo(p, m)).join("") +
+      (ore ? `<p class="pm-ore-tit">Ora per ora: ${esc(alto.nome.toLowerCase())}${alto.q != null ? ` (${QT.formattaQuota(alto.q)})` : ""}</p><div class="pm-ore">${ore}</div>` : "") +
+      (isFinite(zero) ? `<p class="pm-zero">Zero termico: ${QT.formattaQuota(zero)}</p>` : "") +
+      `<p class="pm-fonte">Previsioni <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). In montagna il tempo cambia in fretta: ricontrolla prima di partire.</p>`;
+  }
+  async function mostraMeteo() {
+    const p = percorsoAttivo();
+    const box = $("pi-meteo"), btn = $("btn-perc-meteo");
+    if (!p) return;
+    if (!p.data) p.data = $("perc-data").value || giornoISO(new Date());
+    box.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+    aggiornaFabVia();
+    const punti = QT.puntiMeteo(p);
+    const url = QT.urlMeteo(punti, p.data);
+    let lista = cacheMeteo.get(url);
+    if (!lista || Date.now() - lista.quando > 30 * 60000) {
+      box.innerHTML = `<p class="pm-testa">Cerco le previsioni…</p>`;
+      try {
+        const r = await fetch(url);
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        lista = { dati: QT.leggiMeteo(await r.json(), punti), quando: Date.now() };
+        cacheMeteo.set(url, lista);
+      } catch (err) {
+        console.warn("Meteo", err);
+        if (stato.percorso !== p || box.hidden) return;
+        box.innerHTML = `<p class="pm-avviso">${navigator.onLine === false ? "Senza rete il meteo non si può scaricare." : "Non riesco a scaricare le previsioni. Riprova tra poco."}</p>`;
+        return;
+      }
+    }
+    if (stato.percorso !== p || box.hidden) return;
+    disegnaMeteo(p, lista.dati);
+    if (window.goatcounter && window.goatcounter.count) window.goatcounter.count({ path: "percorso-meteo", title: "Meteo del percorso", event: true });
+  }
+  // con meteo o satellite aperti il riquadro è alto: i pulsanti Baita e Fontanella si tolgono di mezzo
+  function aggiornaFabVia() {
+    document.querySelector(".fab-azioni").classList.toggle("via", !$("pi-meteo").hidden || !$("pi-sat").hidden);
+  }
+  function nascondiMeteo() {
+    $("pi-meteo").hidden = true;
+    $("btn-perc-meteo").setAttribute("aria-expanded", "false");
+    aggiornaFabVia();
+  }
+  $("btn-perc-meteo").addEventListener("click", () => {
+    if ($("pi-meteo").hidden) mostraMeteo(); else nascondiMeteo();
+    inquadraPercorso();
+  });
+
+  // ---------- Immagine Sentinel-2 della zona (Copernicus Data Space, Sentinel Hub WMS/WFS con l'ID di configurazione) ----------
+  const SH = "https://sh.dataspace.copernicus.eu/ogc/";
+  function zonaSat(p) {
+    let s = 90, n = -90, w = 180, e = -180;
+    p.punti.forEach(([la, lo]) => { s = Math.min(s, la); n = Math.max(n, la); w = Math.min(w, lo); e = Math.max(e, lo); });
+    const cos = Math.cos((s + n) / 2 * Math.PI / 180);
+    // margine del 15% e almeno 2 km di lato, così si vede intorno al percorso
+    let dLa = Math.max((n - s) * 1.3, 0.018), dLo = Math.max((e - w) * 1.3, 0.018 / cos);
+    // stessa proporzione dell'immagine (al massimo 4:3 per lato)
+    const larM = dLo * cos, altM = dLa;
+    if (larM / altM > 4 / 3) dLa = larM * 3 / 4; else if (altM / larM > 4 / 3) dLo = altM * 3 / 4 / cos;
+    const cLa = (s + n) / 2, cLo = (w + e) / 2;
+    const z = { s: cLa - dLa / 2, n: cLa + dLa / 2, w: cLo - dLo / 2, e: cLo + dLo / 2 };
+    z.W = 640; z.H = Math.round(640 * dLa / (dLo * cos));
+    return z;
+  }
+  const bboxSat = (z) => [z.s, z.w, z.n, z.e].map((x) => x.toFixed(5)).join(",");
+  async function dateSat(z, giorni) {
+    const fine = new Date(), inizio = new Date(Date.now() - giorni * 86400000);
+    const url = SH + "wfs/" + cfg.sentinelInstanceId + "?SERVICE=WFS&REQUEST=GetFeature&VERSION=2.0.0&TYPENAMES=DSS2&SRSNAME=EPSG:4326" +
+      "&BBOX=" + bboxSat(z) + "&TIME=" + giornoISO(inizio) + "/" + giornoISO(fine) + "&MAXCC=" + (cfg.sentinelMaxNuvole || 30) + "&OUTPUTFORMAT=application/json";
+    const r = await fetch(url);
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const j = await r.json();
+    return [...new Set((j.features || []).map((f) => f.properties && f.properties.date).filter(Boolean))].sort().reverse();
+  }
+  function urlSat(z, data) {
+    return SH + "wms/" + cfg.sentinelInstanceId + "?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS=" + encodeURIComponent(cfg.sentinelLayer || "TRUE_COLOR") +
+      "&CRS=EPSG:4326&BBOX=" + bboxSat(z) + "&WIDTH=" + z.W + "&HEIGHT=" + z.H + "&FORMAT=image/jpeg&TIME=" + data + "/" + data +
+      "&MAXCC=" + (cfg.sentinelMaxNuvole || 30) + "&PRIORITY=leastCC&SHOWLOGO=false";
+  }
+  function svgTracciaSat(p, z) {
+    const x = (lo) => ((lo - z.w) / (z.e - z.w) * z.W).toFixed(1), y = (la) => ((z.n - la) / (z.n - z.s) * z.H).toFixed(1);
+    const passo = Math.max(1, Math.floor(p.punti.length / 600));
+    const pts = p.punti.filter((_, i) => i % passo === 0 || i === p.punti.length - 1).map(([la, lo]) => x(lo) + "," + y(la)).join(" ");
+    const a = p.punti[0], b = p.punti[p.punti.length - 1];
+    return `<svg viewBox="0 0 ${z.W} ${z.H}" preserveAspectRatio="none" aria-hidden="true"><polyline class="ps-alone" points="${pts}"/><polyline class="ps-traccia" points="${pts}"/>` +
+      `<circle class="ps-pin" cx="${x(a[1])}" cy="${y(a[0])}" r="7" fill="var(--libero)"/><circle class="ps-pin" cx="${x(b[1])}" cy="${y(b[0])}" r="7" fill="var(--pieno)"/></svg>`;
+  }
+  function mostraImmagineSat(p, z, date, data) {
+    const box = $("pi-sat");
+    const quando = (d) => new Date(d + "T12:00:00").toLocaleDateString("it-IT", { day: "numeric", month: "short" });
+    box.innerHTML = `<div class="pm-testa">Satellite Sentinel-2</div>` +
+      `<div class="ps-date" role="group" aria-label="Data dell'immagine">${date.slice(0, 6).map((d) => `<button type="button" data-d="${d}" aria-pressed="${d === data}">${quando(d)}</button>`).join("")}</div>` +
+      `<div class="ps-img" style="aspect-ratio:${z.W}/${z.H}"><img alt="Immagine satellitare del ${quando(data)} della zona del percorso" width="${z.W}" height="${z.H}">${svgTracciaSat(p, z)}<div class="ps-attesa">Scarico l'immagine…</div></div>` +
+      `<p class="pm-fonte">Le zone bianche sono neve o nuvole. Contiene dati Copernicus Sentinel modificati (${data.slice(0, 4)}), via Copernicus Data Space.</p>`;
+    const img = box.querySelector("img"), attesa = box.querySelector(".ps-attesa");
+    img.onload = () => { attesa.hidden = true; };
+    img.onerror = () => { attesa.textContent = "Immagine non disponibile. Riprova tra poco."; };
+    img.src = urlSat(z, data);
+    box.querySelectorAll(".ps-date button").forEach((btn) => btn.addEventListener("click", () => mostraImmagineSat(p, z, date, btn.dataset.d)));
+  }
+  async function mostraSat() {
+    const p = percorsoAttivo(), box = $("pi-sat");
+    if (!p) return;
+    box.hidden = false;
+    $("btn-perc-sat").setAttribute("aria-expanded", "true");
+    aggiornaFabVia();
+    if (!cfg.sentinelInstanceId) { box.innerHTML = `<p class="pm-avviso">Immagini satellitari non configurate.</p>`; return; }
+    const z = zonaSat(p);
+    box.innerHTML = `<p class="pm-testa">Cerco le immagini degli ultimi giorni…</p>`;
+    let date = p.dateSat;
+    try {
+      if (!date) {
+        date = await dateSat(z, cfg.sentinelGiorni || 10);
+        if (!date.length) date = await dateSat(z, 30);
+        p.dateSat = date;
+      }
+    } catch (err) {
+      console.warn("Sentinel", err);
+      if (stato.percorso === p && !box.hidden) box.innerHTML = `<p class="pm-avviso">${navigator.onLine === false ? "Senza rete l'immagine non si può scaricare." : "Non riesco a cercare le immagini satellitari. Riprova tra poco."}</p>`;
+      return;
+    }
+    if (stato.percorso !== p || box.hidden) return;
+    if (!date.length) { box.innerHTML = `<p class="pm-avviso">Nessuna immagine senza nuvole negli ultimi 30 giorni su questa zona.</p>`; return; }
+    mostraImmagineSat(p, z, date, date[0]);
+    if (window.goatcounter && window.goatcounter.count) window.goatcounter.count({ path: "percorso-satellite", title: "Satellite del percorso", event: true });
+  }
+  function nascondiSat() {
+    $("pi-sat").hidden = true;
+    $("btn-perc-sat").setAttribute("aria-expanded", "false");
+    aggiornaFabVia();
+  }
+  $("btn-perc-sat").addEventListener("click", () => {
+    if ($("pi-sat").hidden) mostraSat(); else nascondiSat();
+    inquadraPercorso();
   });
   // «Percorso a piedi fin qui» dalla scheda di un rifugio, bivacco o altro punto
   $("scheda-contenuto").addEventListener("click", (e) => {
