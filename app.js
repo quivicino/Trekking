@@ -1733,7 +1733,8 @@
     });
   }
   function tempoPercorso(p) { return QT.tempoStimato(p.metri, p.su || 0, p.giu || 0); }
-  let sentieriChiusi = leggiPref("percSentieriChiusi", "0") === "1";
+  // all'apertura il riquadro è compatto: sentieri usati, meteo e satellite chiusi
+  let sentieriChiusi = true;
   function aggiornaModoPercorso() {
     const p = percorsoAttivo();
     // il nome del percorso è il titolo del riquadro; la barra in alto compare solo con il riquadro chiuso
@@ -1897,6 +1898,7 @@
   // Avvia il percorso: la linea sulla mappa, il profilo in basso e la navigazione con la freccia
   function avviaPercorso(r, da, a, profilo, data) {
     infoChiusa = false;
+    sentieriChiusi = true;
     nascondiMeteo(); nascondiSat();
     stato.percorso = Object.assign(r, { da: da.nome, daGps: !!da.gps, a: a.nome, profilo, data });
     disegnaPercorso();
@@ -1975,7 +1977,6 @@
   $("pi-fondo").addEventListener("click", (e) => {
     if (e.target.closest(".pi-apri")) {
       sentieriChiusi = !sentieriChiusi;
-      salvaPref("percSentieriChiusi", sentieriChiusi ? "1" : "0");
       aggiornaModoPercorso();
       return;
     }
@@ -2089,10 +2090,25 @@
     const j = await r.json();
     return [...new Set((j.features || []).map((f) => f.properties && f.properties.date).filter(Boolean))].sort().reverse();
   }
-  function urlSat(z, data) {
+  // Immagine più luminosa (guadagno 3,5 e gamma 0,6 che schiarisce le ombre) e «solo neve» (indice NDSI: neve in azzurro su fondo grigio)
+  const SCRIPT_SAT = {
+    colori: `//VERSION=3
+function setup(){return{input:["B02","B03","B04","dataMask"],output:{bands:4}};}
+function f(x){return Math.min(1,Math.pow(Math.max(0,x)*3.5,0.6));}
+function evaluatePixel(s){return [f(s.B04),f(s.B03),f(s.B02),s.dataMask];}`,
+    neve: `//VERSION=3
+function setup(){return{input:["B02","B03","B04","B08","B11","dataMask"],output:{bands:4}};}
+function evaluatePixel(s){
+var ndsi=(s.B03-s.B11)/(s.B03+s.B11+1e-6);
+var g=Math.min(1,Math.pow(Math.max(0,(s.B02+s.B03+s.B04)/3)*3.2,0.8))*0.55+0.25;
+if(ndsi>0.4&&s.B08>0.06) return [0.1,0.55,1,s.dataMask];
+return [g,g,g,s.dataMask];}`
+  };
+  function urlSat(z, data, modo) {
     return SH + "wms/" + cfg.sentinelInstanceId + "?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS=" + encodeURIComponent(cfg.sentinelLayer || "TRUE_COLOR") +
       "&CRS=EPSG:4326&BBOX=" + bboxSat(z) + "&WIDTH=" + z.W + "&HEIGHT=" + z.H + "&FORMAT=image/jpeg&TIME=" + data + "/" + data +
-      "&MAXCC=" + (cfg.sentinelMaxNuvole || 30) + "&PRIORITY=leastCC&SHOWLOGO=false";
+      "&MAXCC=" + (cfg.sentinelMaxNuvole || 30) + "&PRIORITY=leastCC&SHOWLOGO=false" +
+      "&EVALSCRIPT=" + encodeURIComponent(btoa(SCRIPT_SAT[modo] || SCRIPT_SAT.colori));
   }
   function svgTracciaSat(p, z) {
     const x = (lo) => ((lo - z.w) / (z.e - z.w) * z.W).toFixed(1), y = (la) => ((z.n - la) / (z.n - z.s) * z.H).toFixed(1);
@@ -2103,17 +2119,22 @@
       `<circle class="ps-pin" cx="${x(a[1])}" cy="${y(a[0])}" r="7" fill="var(--libero)"/><circle class="ps-pin" cx="${x(b[1])}" cy="${y(b[0])}" r="7" fill="var(--pieno)"/></svg>`;
   }
   function mostraImmagineSat(p, z, date, data) {
-    const box = $("pi-sat");
+    const box = $("pi-sat"), modo = p.satModo || "colori";
+    p.satData = data;
     const quando = (d) => new Date(d + "T12:00:00").toLocaleDateString("it-IT", { day: "numeric", month: "short" });
     box.innerHTML = `<div class="pm-testa">Satellite Sentinel-2</div>` +
-      `<div class="ps-date" role="group" aria-label="Data dell'immagine">${date.slice(0, 6).map((d) => `<button type="button" data-d="${d}" aria-pressed="${d === data}">${quando(d)}</button>`).join("")}</div>` +
+      `<div class="ps-date" role="group" aria-label="Data e tipo dell'immagine">${date.slice(0, 6).map((d) => `<button type="button" data-d="${d}" aria-pressed="${d === data}">${quando(d)}</button>`).join("")}` +
+      `<button type="button" class="ps-modo" data-m="${modo === "neve" ? "colori" : "neve"}" aria-label="${modo === "neve" ? "Mostra i colori reali" : "Mostra solo la neve"}">${modo === "neve" ? "❄ Neve" : "🎨 Colori"}</button></div>` +
       `<div class="ps-img" style="aspect-ratio:${z.W}/${z.H}"><img alt="Immagine satellitare del ${quando(data)} della zona del percorso" width="${z.W}" height="${z.H}">${svgTracciaSat(p, z)}<div class="ps-attesa">Scarico l'immagine…</div></div>` +
-      `<p class="pm-fonte">Le zone bianche sono neve o nuvole. Contiene dati Copernicus Sentinel modificati (${data.slice(0, 4)}), via Copernicus Data Space.</p>`;
+      `<p class="pm-fonte">${modo === "neve" ? "In azzurro la neve riconosciuta dal satellite (indice NDSI); nelle zone in ombra può sfuggire." : "Le zone bianche sono neve o nuvole."} Contiene dati Copernicus Sentinel modificati (${data.slice(0, 4)}), via Copernicus Data Space.</p>`;
     const img = box.querySelector("img"), attesa = box.querySelector(".ps-attesa");
     img.onload = () => { attesa.hidden = true; };
     img.onerror = () => { attesa.textContent = "Immagine non disponibile. Riprova tra poco."; };
-    img.src = urlSat(z, data);
-    box.querySelectorAll(".ps-date button").forEach((btn) => btn.addEventListener("click", () => mostraImmagineSat(p, z, date, btn.dataset.d)));
+    img.src = urlSat(z, data, modo);
+    box.querySelectorAll(".ps-date button").forEach((btn) => btn.addEventListener("click", () => {
+      if (btn.dataset.m) p.satModo = btn.dataset.m;
+      mostraImmagineSat(p, z, date, btn.dataset.d || data);
+    }));
   }
   async function mostraSat() {
     const p = percorsoAttivo(), box = $("pi-sat");

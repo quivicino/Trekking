@@ -1024,3 +1024,4 @@ body::after { bottom: 0; height: env(safe-area-inset-bottom, 0px); }
 .ps-img .ps-pin { stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; }
 .ps-attesa { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-weight: 600; background: rgba(0,0,0,.35); }
 .ps-attesa[hidden] { display: none; }
+.ps-date .ps-modo { margin-left: auto; border: 2px solid var(--percorso); color: var(--percorso); font-weight: 700; }
