@@ -758,7 +758,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .perc-pin.qui { background: var(--percorso); width: 18px; height: 18px; }
 .percorso-opz { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 14px; color: var(--testo-2); }
 .percorso-opz label { display: flex; align-items: center; gap: 8px; }
-.percorso-opz select {
+.percorso-opz select, .percorso-opz input[type="date"] {
   height: 36px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--bordo);
   background: var(--superficie); color: var(--testo); font: 600 15px var(--font-body);
 }
@@ -769,6 +769,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .btn-perc-vai:disabled { opacity: .7; cursor: progress; }
 .perc-errore { margin: 0; color: var(--pieno); font-weight: 600; font-size: 14px; }
 .perc-errore[hidden] { display: none; }
+.percorso-opz input[type="date"] { min-width: 9.5em; }
 .perc-nota { margin: 0; font-size: 12px; color: var(--testo-2); }
 .scelta-mappa { cursor: crosshair; }
 .scelta-mappa .leaflet-interactive { cursor: crosshair; }

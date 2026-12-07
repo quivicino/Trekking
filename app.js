@@ -1653,10 +1653,28 @@
   });
   $("perc-profilo").value = leggiPref("percProfilo", "hiking-mountain");
   if (!$("perc-profilo").value) $("perc-profilo").value = "hiking-mountain";
+  // Data dell'escursione: da oggi a 15 giorni (quanto arrivano le previsioni meteo); una data passata torna a oggi
+  function giornoISO(d) { return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+  function sistemaData() {
+    const el = $("perc-data"), oggi = new Date();
+    el.min = giornoISO(oggi);
+    el.max = giornoISO(new Date(oggi.getTime() + 15 * 86400000));
+    if (!el.value || el.value < el.min || el.value > el.max) el.value = el.min;
+  }
+  function dataLeggibile(iso) {
+    if (!iso) return "";
+    const [y, m, g] = iso.split("-").map(Number);
+    const d = new Date(y, m - 1, g), oggi = giornoISO(new Date()), domani = giornoISO(new Date(Date.now() + 86400000));
+    if (iso === oggi) return "oggi";
+    if (iso === domani) return "domani";
+    return d.toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "short" });
+  }
+  sistemaData();
 
   function apriPercorso() {
     chiudiAnteprima();
     chiudiVai();
+    sistemaData();
     $("percorso").hidden = false;
     $("btn-percorso").setAttribute("aria-expanded", "true");
     const a = $("perc-a");
@@ -1730,6 +1748,7 @@
       if (p.giu != null) num.push(`<span>↘ ${p.giu} m</span>`);
       num.push(`<span>${QT.formattaOre(tempoPercorso(p))} <small>stima</small></span>`);
       if (p.min != null) num.push(`<small>quota ${p.min}–${QT.formattaQuota(p.max)}</small>`);
+      if (p.data) num.push(`<small>${esc(dataLeggibile(p.data))}</small>`);
       $("pi-num").innerHTML = num.join("");
       // Sentieri usati, nell'ordine (tocca per aprire la scheda), e avviso per i tratti fuori dai sentieri CAI
       const u = QT.sentieriUsati(p, p.sentieri || stato.sentieri);
@@ -1873,9 +1892,9 @@
   }
 
   // Avvia il percorso: la linea sulla mappa, il profilo in basso e la navigazione con la freccia
-  function avviaPercorso(r, da, a, profilo) {
+  function avviaPercorso(r, da, a, profilo, data) {
     infoChiusa = false;
-    stato.percorso = Object.assign(r, { da: da.nome, daGps: !!da.gps, a: a.nome, profilo });
+    stato.percorso = Object.assign(r, { da: da.nome, daGps: !!da.gps, a: a.nome, profilo, data });
     disegnaPercorso();
     aggiornaModoPercorso();
     chiudiAnteprima();
@@ -1897,6 +1916,8 @@
     const cDa = puntoCampo("perc-da"), cA = puntoCampo("perc-a");
     if (!cA) { $("perc-a").focus(); return; }
     const profilo = $("perc-profilo").value || "hiking-mountain";
+    sistemaData();
+    const data = $("perc-data").value;
     salvaPref("percDa", JSON.stringify(cDa)); salvaPref("percA", JSON.stringify(cA)); salvaPref("percProfilo", profilo);
     const vai = $("btn-perc-vai");
     const avviso = (t) => { $("perc-errore").textContent = t; $("perc-errore").hidden = !t; };
@@ -1924,7 +1945,7 @@
         return;
       }
       chiudiFormPercorso();
-      avviaPercorso(r, da, a, profilo);
+      avviaPercorso(r, da, a, profilo, data);
     } catch (err) {
       console.warn("Percorso non calcolato", err);
       avviso("Non riesco a calcolare il percorso. Controlla la connessione e riprova.");
