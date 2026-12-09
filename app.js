@@ -953,31 +953,35 @@
   }).catch(() => {});
   let salvaInCorso = null, salvaTesto = "";   // sentiero che si sta salvando e a che punto è
   let salvaUI = null;                            // riquadro "Salva" della scheda aperta: { id, box, disegna }
+  // scarica nella cache le tessere della mappa che mancano (4 alla volta); dice quante ci sono
+  async function scaricaTessere(tessere, avanzamento) {
+    let ok = 0, fatte = 0;
+    if (!window.caches) return 0;
+    const c = await caches.open(CACHE_MAPPE);
+    let i = 0;
+    const lavora = async () => {
+      while (i < tessere.length) {
+        const url = tessere[i++];
+        try {
+          if (await c.match(url)) ok++;
+          else {
+            const r = await fetch(url, { mode: "cors" });
+            if (r.ok) { await c.put(url, r); ok++; }
+          }
+        } catch (e) { /* tessera mancante: si va avanti */ }
+        avanzamento(++fatte / tessere.length);
+      }
+    };
+    await Promise.all([lavora(), lavora(), lavora(), lavora()]);
+    return ok;
+  }
   async function salvaSentiero(s, avanzamento) {
     const pulito = { ...s };
     delete pulito.distanza; delete pulito.vicino;
     // quote (per dislivello e profilo senza rete): restano nella memoria del telefono
     if (s.su == null || !quoteCalcolate.has(s.i)) await calcolaQuote(s).catch(() => null);
     const tessere = tessereSentiero(s);
-    let ok = 0, fatte = 0;
-    if (window.caches) {
-      const c = await caches.open(CACHE_MAPPE);
-      let i = 0;
-      const lavora = async () => {
-        while (i < tessere.length) {
-          const url = tessere[i++];
-          try {
-            if (await c.match(url)) ok++;
-            else {
-              const r = await fetch(url, { mode: "cors" });
-              if (r.ok) { await c.put(url, r); ok++; }
-            }
-          } catch (e) { /* tessera mancante: si va avanti */ }
-          avanzamento(++fatte / tessere.length);
-        }
-      };
-      await Promise.all([lavora(), lavora(), lavora(), lavora()]);
-    }
+    const ok = await scaricaTessere(tessere, avanzamento);
     const rist = await localiSentiero(s).catch(() => []);
     const rec = { s: pulito, cai: datoCai(s), rist, tessere, mappa: { ok, tot: tessere.length }, quando: Date.now() };
     await Memoria.salva("salvati", s.i, rec);
@@ -1026,7 +1030,7 @@
       });
     };
     const avvia = async () => {
-      if (navigator.onLine === false) { toast("Serve la connessione per salvare il sentiero."); return; }
+      if (offline()) { senzaRete("salva"); return; }
       if (salvaInCorso) { toast("Sto già salvando un altro sentiero: aspetta che finisca."); return; }
       salvaInCorso = s.i;
       salvaTesto = "";
@@ -1061,7 +1065,28 @@
     [...salvati.values()].map((r) => {
       const v = QT.puntoPiuVicino(r.s, c.lat, c.lon);
       return { ...r.s, distanza: v.distanza, vicino: v.punto };
-    }).sort((a, b) => a.distanza - b.distanza).forEach((s) => ol.appendChild(voceSentiero(s)));
+    }).sort((a, b) => a.distanza - b.distanza).forEach((s) => ol.appendChild(s.percorso ? vocePercorsoSalvato(s) : voceSentiero(s)));
+  }
+  // un percorso a piedi salvato, nell'Elenco: tocca per riaprirlo con profilo, meteo e satellite salvati
+  function vocePercorsoSalvato(s) {
+    const rec = salvati.get(s.i), p = rec && rec.perc;
+    const li = document.createElement("li");
+    li.className = "voce";
+    li.tabIndex = 0;
+    const meta = [`<span class="tag tag-percorso">Percorso a piedi</span>`, `<span class="voce-km">${QT.formattaKm(s.l)}</span>`];
+    if (p && p.su != null) meta.push(`<span>↗ ${p.su} m</span>`);
+    if (p && p.data) meta.push(`<span>${esc(dataLeggibile(p.data))}</span>`);
+    li.innerHTML = `
+      <div class="icona-tipo icona-percorso" aria-hidden="true">${ICONA_SALVA}</div>
+      <div class="voce-testo">
+        <div class="voce-titolo">${esc(s.n)}</div>
+        <div class="voce-meta">${meta.join("")}</div>
+      </div>
+      <div class="voce-dist"><b>${QT.formattaDistanza(s.distanza)}</b><small>il punto più vicino</small></div>`;
+    const apri = () => { chiudiElenco(); apriPercorsoSalvato(s.i); };
+    li.addEventListener("click", apri);
+    li.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); apri(); } });
+    return li;
   }
 
   // Street View di Google Maps ai due estremi del sentiero (i più lontani tra loro); per un anello uno solo.
@@ -1752,6 +1777,13 @@
       if (p.min != null) num.push(`<small>quota ${p.min}–${QT.formattaQuota(p.max)}</small>`);
       if (p.data) num.push(`<small>${esc(dataLeggibile(p.data))}</small>`);
       $("pi-num").innerHTML = num.join("");
+      const rec = p.salvatoId && salvati.get(p.salvatoId);
+      $("pi-salvato").innerHTML = rec
+        ? `✓ Salvato per l'uso senza rete il ${esc(quandoBreve(rec.quando))} <button type="button" class="pi-togli-salvato">Togli</button>`
+        : "";
+      $("pi-salvato").hidden = !rec;
+      const bs = $("pi-salva");
+      if (!salvaPercInCorso) bs.textContent = rec ? "Salva di nuovo" : "Salva senza rete";
       // Sentieri usati, nell'ordine (tocca per aprire la scheda), e avviso per i tratti fuori dai sentieri CAI
       const u = QT.sentieriUsati(p, p.sentieri || stato.sentieri);
       p.usati = u.usati;
@@ -1928,6 +1960,7 @@
     const vai = $("btn-perc-vai");
     const avviso = (t) => { $("perc-errore").textContent = t; $("perc-errore").hidden = !t; };
     avviso("");
+    if (offline()) { senzaRete("percorso"); return; }
     vai.disabled = true;
     vai.textContent = "Calcolo il percorso…";
     try {
@@ -1946,6 +1979,7 @@
       try { r = await calcolaPercorso(da, a, profilo); }
       catch (err) {
         console.warn("BRouter", err);
+        if (erroreRete(err)) senzaRete("percorso");
         avviso(navigator.onLine === false ? "Senza rete il percorso non si può calcolare."
           : "Non trovo un percorso a piedi tra questi due punti. Prova a spostarli vicino a un sentiero o a una strada.");
         return;
@@ -2042,7 +2076,15 @@
       } catch (err) {
         console.warn("Meteo", err);
         if (stato.percorso !== p || box.hidden) return;
-        box.innerHTML = `<p class="pm-avviso">${navigator.onLine === false ? "Senza rete il meteo non si può scaricare." : "Non riesco a scaricare le previsioni. Riprova tra poco."}</p>`;
+        // senza rete: le previsioni salvate con il percorso
+        const rec = p.salvatoId && salvati.get(p.salvatoId);
+        if (rec && rec.meteo && rec.meteo.data === p.data) {
+          disegnaMeteo(p, rec.meteo.dati);
+          box.insertAdjacentHTML("afterbegin", `<p class="pm-avviso">Senza rete: previsioni salvate il ${esc(quandoBreve(rec.meteo.quando))}.</p>`);
+          return;
+        }
+        if (erroreRete(err)) senzaRete("meteo");
+        box.innerHTML = `<p class="pm-avviso">${navigator.onLine === false ? "Senza rete il meteo non si può scaricare" + (rec ? ": non era stato salvato per questa data." : ". Salva il percorso per l'uso senza rete prima di partire.") : "Non riesco a scaricare le previsioni. Riprova tra poco."}</p>`;
         return;
       }
     }
@@ -2129,7 +2171,11 @@ return [g,g,g,s.dataMask];}`
       `<p class="pm-fonte">${modo === "neve" ? "In azzurro la neve riconosciuta dal satellite (indice NDSI); nelle zone in ombra può sfuggire." : "Le zone bianche sono neve o nuvole."} Contiene dati Copernicus Sentinel modificati (${data.slice(0, 4)}), via Copernicus Data Space.</p>`;
     const img = box.querySelector("img"), attesa = box.querySelector(".ps-attesa");
     img.onload = () => { attesa.hidden = true; };
-    img.onerror = () => { attesa.textContent = "Immagine non disponibile. Riprova tra poco."; };
+    img.onerror = () => {
+      const rec = p.salvatoId && salvati.get(p.salvatoId);
+      if (offline() && rec && rec.sat && rec.sat.img) { mostraSatSalvato(p, rec); return; }
+      attesa.textContent = offline() ? "Senza rete l'immagine non si può scaricare." : "Immagine non disponibile. Riprova tra poco.";
+    };
     img.src = urlSat(z, data, modo);
     box.querySelectorAll(".ps-date button").forEach((btn) => btn.addEventListener("click", () => {
       if (btn.dataset.m) p.satModo = btn.dataset.m;
@@ -2154,7 +2200,11 @@ return [g,g,g,s.dataMask];}`
       }
     } catch (err) {
       console.warn("Sentinel", err);
-      if (stato.percorso === p && !box.hidden) box.innerHTML = `<p class="pm-avviso">${navigator.onLine === false ? "Senza rete l'immagine non si può scaricare." : "Non riesco a cercare le immagini satellitari. Riprova tra poco."}</p>`;
+      if (stato.percorso !== p || box.hidden) return;
+      const rec = p.salvatoId && salvati.get(p.salvatoId);
+      if (rec && rec.sat && rec.sat.img) { mostraSatSalvato(p, rec); return; }
+      if (erroreRete(err)) senzaRete("satellite");
+      box.innerHTML = `<p class="pm-avviso">${navigator.onLine === false ? "Senza rete l'immagine non si può scaricare." : "Non riesco a cercare le immagini satellitari. Riprova tra poco."}</p>`;
       return;
     }
     if (stato.percorso !== p || box.hidden) return;
@@ -2170,6 +2220,91 @@ return [g,g,g,s.dataMask];}`
   $("btn-perc-sat").addEventListener("click", () => {
     if ($("pi-sat").hidden) mostraSat(); else nascondiSat();
     inquadraPercorso();
+  });
+
+  // ---------- Percorso a piedi salvato per l'uso senza rete ----------
+  // Si salvano: il percorso (traccia, quote, profilo, sentieri usati), la mappa topografica lungo il tracciato,
+  // le previsioni del giorno scelto e l'immagine satellitare più recente. Si riapre dall'Elenco, anche senza campo.
+  const quandoBreve = (t) => new Date(t).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  let salvaPercInCorso = false;
+  function pseudoPercorso(p, id) {
+    return { i: id, n: (p.daGps ? "Da qui" : p.da) + " → " + p.a, g: [p.punti], d: "ND", l: p.metri, su: p.su, percorso: true };
+  }
+  async function salvaPercorso() {
+    const p = percorsoAttivo();
+    if (!p || salvaPercInCorso) return;
+    if (offline()) { senzaRete("salva"); return; }
+    salvaPercInCorso = true;
+    const id = p.salvatoId || "p_" + Date.now();
+    const s = pseudoPercorso(p, id);
+    const testo = (t) => { const b = $("pi-salva"); if (b && stato.percorso === p) b.textContent = t; };
+    try {
+      const tessere = tessereSentiero(s);
+      const ok = await scaricaTessere(tessere, (f) => testo(`Salvo la mappa… ${Math.round(f * 100)}%`));
+      testo("Salvo meteo e satellite…");
+      // previsioni del giorno scelto
+      let meteo = null;
+      try {
+        if (!p.data) p.data = $("perc-data").value || giornoISO(new Date());
+        const punti = QT.puntiMeteo(p);
+        const r = await fetch(QT.urlMeteo(punti, p.data));
+        if (r.ok) meteo = { data: p.data, dati: QT.leggiMeteo(await r.json(), punti), quando: Date.now() };
+      } catch (e) { console.warn("Meteo non salvato", e); }
+      // immagine satellitare più recente (a colori), come file nella memoria del telefono
+      let sat = null;
+      if (cfg.sentinelInstanceId) {
+        try {
+          const z = zonaSat(p);
+          let date = p.dateSat;
+          if (!date) { date = await dateSat(z, cfg.sentinelGiorni || 10); if (!date.length) date = await dateSat(z, 30); p.dateSat = date; }
+          const giornoSat = p.satData || date[0];
+          if (giornoSat) {
+            const r = await fetch(urlSat(z, giornoSat, p.satModo || "colori"));
+            if (r.ok) sat = { z, data: giornoSat, modo: p.satModo || "colori", img: await r.blob() };
+          }
+        } catch (e) { console.warn("Satellite non salvato", e); }
+      }
+      // i sentieri usati, per rivederli nel riquadro senza rete
+      const usati = (p.usati || []).map((u) => { const x = { ...u.s }; delete x.distanza; delete x.vicino; return x; });
+      const perc = {};
+      ["punti", "quote", "dist", "metri", "su", "giu", "min", "max", "fondo", "segnati", "tratti", "da", "daGps", "a", "profilo", "data"].forEach((k) => { perc[k] = p[k]; });
+      const rec = { s, perc, usati, tessere, mappa: { ok, tot: tessere.length }, meteo, sat, quando: Date.now() };
+      await Memoria.salva("salvati", id, rec);
+      salvati.set(id, rec);
+      p.salvatoId = id;
+      if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+      renderSalvati();
+      toast(ok < tessere.length * 0.95 ? "Percorso salvato, ma la mappa solo in parte." : "Percorso salvato: lo trovi nell'Elenco anche senza rete.");
+      if (window.goatcounter && window.goatcounter.count) window.goatcounter.count({ path: "salva-percorso-offline", title: "Salva percorso senza rete", event: true });
+    } catch (e) {
+      console.warn("Percorso non salvato", e);
+      toast("Non sono riuscito a salvare il percorso: c'è abbastanza spazio sul telefono?");
+    }
+    salvaPercInCorso = false;
+    if (stato.percorso === p) aggiornaModoPercorso();
+  }
+  function apriPercorsoSalvato(id) {
+    const rec = salvati.get(id);
+    if (!rec || !rec.perc) return;
+    const r = { ...rec.perc, sentieri: rec.usati || [], salvatoId: id };
+    avviaPercorso(r, { nome: r.da, gps: r.daGps }, { nome: r.a }, r.profilo, r.data);
+  }
+  function mostraSatSalvato(p, rec) {
+    const box = $("pi-sat"), z = rec.sat.z, url = URL.createObjectURL(rec.sat.img);
+    const quando = new Date(rec.sat.data + "T12:00:00").toLocaleDateString("it-IT", { day: "numeric", month: "short" });
+    box.innerHTML = `<div class="pm-testa">Satellite Sentinel-2</div>` +
+      `<p class="pm-avviso">Senza rete: immagine del ${esc(quando)} salvata con il percorso.</p>` +
+      `<div class="ps-img" style="aspect-ratio:${z.W}/${z.H}"><img src="${url}" alt="Immagine satellitare salvata della zona del percorso" width="${z.W}" height="${z.H}">${svgTracciaSat(p, z)}</div>` +
+      `<p class="pm-fonte">Contiene dati Copernicus Sentinel modificati (${rec.sat.data.slice(0, 4)}), via Copernicus Data Space.</p>`;
+  }
+  $("percorso-info").addEventListener("click", (e) => {
+    if (e.target.closest("#pi-salva")) salvaPercorso();
+    const t = e.target.closest(".pi-togli-salvato");
+    if (t) {
+      const p = percorsoAttivo();
+      if (!p || !p.salvatoId) return;
+      togliSentiero(p.salvatoId).then(() => { delete p.salvatoId; aggiornaModoPercorso(); toast("Percorso tolto dai salvati."); });
+    }
   });
   // «Percorso a piedi fin qui» dalla scheda di un rifugio, bivacco o altro punto
   $("scheda-contenuto").addEventListener("click", (e) => {
@@ -2292,6 +2427,24 @@ return [g,g,g,s.dataMask];}`
     e.preventDefault();
     const q = $("cerca-indirizzo").value.trim();
     if (!q) return;
+    // senza rete: si cerca il nome tra i punti e i sentieri già sul telefono
+    const cercaQui = () => {
+      const t = q.toLocaleLowerCase("it");
+      const p = (stato.punti || []).find((d) => d.n && d.n.toLocaleLowerCase("it").includes(t));
+      if (p) return { lat: p.la, lon: p.lo, nome: QT.titolo(p) };
+      for (const s of [...(stato.sentieri || []), ...[...salvati.values()].map((r) => r.s)]) {
+        if (s && s.g && QT.titoloSentiero(s).toLocaleLowerCase("it").includes(t)) return { lat: s.g[0][0][0], lon: s.g[0][0][1], nome: QT.titoloSentiero(s) };
+      }
+      return null;
+    };
+    const vaiQui = (r) => {
+      stato.seguiGps = false;
+      $("cerca-indirizzo").blur();
+      chiudiVai();
+      impostaCentro(r.lat, r.lon, false);
+      toast("Senza rete: trovato tra i dati sul telefono, " + r.nome + ".");
+    };
+    if (offline()) { const r = cercaQui(); if (r) vaiQui(r); else senzaRete("cerca"); return; }
     messaggio("Cerco “" + q + "”…");
     try {
       const url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=it,ch,fr,at,si,sm,va&accept-language=it&q=" + encodeURIComponent(q);
@@ -2302,10 +2455,59 @@ return [g,g,g,s.dataMask];}`
       chiudiVai();
       impostaCentro(+primo.lat, +primo.lon, false);
     } catch (err) {
+      if (erroreRete(err)) { const r = cercaQui(); if (r) { vaiQui(r); return; } senzaRete("cerca"); }
       messaggio("Ricerca non riuscita. Controlla la connessione.", true);
     }
   });
 
+
+  // ---------- Finestre «Senza rete» ----------
+  // Quando si tenta qualcosa che ha bisogno di internet e la rete non c'è, una finestra spiega cosa non si può fare
+  // e cosa fare invece. "Senza rete" = il telefono dice di essere offline, oppure la richiesta è fallita per la rete.
+  const SENZA_RETE = {
+    percorso: ["Il percorso a piedi non si può calcolare", "Il calcolo lo fa BRouter su internet.", "I percorsi salvati con «Salva senza rete» li riapri dalla pagina Elenco, in alto."],
+    cerca: ["La ricerca dei luoghi non funziona", "La ricerca usa OpenStreetMap su internet.", "Ho cercato tra i rifugi, i punti e i sentieri già sul telefono, ma non ho trovato questo nome."],
+    meteo: ["Le previsioni non si possono scaricare", "Il meteo arriva da Open-Meteo su internet.", "Prima di partire salva il percorso con «Salva senza rete»: le previsioni del giorno scelto restano sul telefono."],
+    satellite: ["L'immagine satellitare non si può scaricare", "Le immagini arrivano da Copernicus su internet.", "Con «Salva senza rete» l'immagine più recente del percorso resta sul telefono."],
+    salva: ["Non si può salvare senza rete", "Per salvare mappa, meteo e satellite serve la connessione.", "Fallo prima di partire, con il Wi-Fi: dopo funziona anche in montagna senza campo."],
+    aggiorna: ["I dati non si possono aggiornare", "Sentieri e punti nuovi arrivano dal sito su internet.", "Restano quelli già sul telefono: le zone che hai guardato con la rete e i sentieri salvati."],
+    webcam: ["La webcam non si può aprire", "Le immagini delle webcam sono su internet.", ""],
+    streetview: ["Street View non si può aprire", "Le foto di Google Maps sono su internet.", ""],
+    condividi: ["Non si può condividere senza rete", "WhatsApp ha bisogno della connessione per inviare.", "Riprova quando torni ad avere campo."],
+    link: ["Questa pagina non si può aprire", "Il collegamento porta a un sito su internet.", ""]
+  };
+  let srFuoco = null;
+  function senzaRete(cosa) {
+    const m = SENZA_RETE[cosa] || SENZA_RETE.link;
+    $("sr-titolo").textContent = m[0];
+    $("sr-testo").textContent = m[1];
+    $("sr-consiglio").textContent = m[2] || "";
+    srFuoco = document.activeElement;
+    $("senza-rete").hidden = false;
+    setTimeout(() => $("sr-ok").focus(), 30);
+    if (window.goatcounter && window.goatcounter.count) window.goatcounter.count({ path: "senza-rete-" + cosa, title: "Senza rete: " + cosa, event: true });
+  }
+  function chiudiSenzaRete() {
+    if ($("senza-rete").hidden) return false;
+    $("senza-rete").hidden = true;
+    if (srFuoco && srFuoco.focus) srFuoco.focus();
+    return true;
+  }
+  $("sr-ok").addEventListener("click", chiudiSenzaRete);
+  $("senza-rete").addEventListener("click", (e) => { if (e.target === $("senza-rete")) chiudiSenzaRete(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") chiudiSenzaRete(); });
+  const offline = () => navigator.onLine === false;
+  // errore di rete (non un "non trovato"): fetch che non parte, o richiesta interrotta
+  const erroreRete = (err) => offline() || (err && (err.name === "TypeError" || err.name === "AbortError"));
+  // collegamenti verso altri siti (webcam, Street View, WhatsApp, pagine CAI…): senza rete la finestra al posto della pagina vuota
+  document.addEventListener("click", (e) => {
+    if (!offline()) return;
+    const a = e.target.closest("a[href]");
+    if (!a || !/^https?:/.test(a.href) || a.origin === location.origin) return;
+    e.preventDefault();
+    e.stopPropagation();
+    senzaRete(a.classList.contains("pop-sv") ? "streetview" : /wa\.me|whatsapp/.test(a.href) ? "condividi" : /webcam|windy|foto|\.jpe?g/i.test(a.href + a.className) ? "webcam" : "link");
+  }, true);
   // ---------- Controlli ----------
   $("btn-centra").addEventListener("click", () => {
     stato.seguiGps = true;
@@ -2314,7 +2516,7 @@ return [g,g,g,s.dataMask];}`
       mappa.fitBounds(L.latLng(stato.gps.lat, stato.gps.lon).toBounds(stato.raggio * 2.1));
     } else toast("Posizione non ancora disponibile.");
   });
-  $("btn-aggiorna").addEventListener("click", () => carica(true));
+  $("btn-aggiorna").addEventListener("click", () => { if (offline()) senzaRete("aggiorna"); carica(true); });
   // I pulsanti in basso cercano tra tutti i punti nel raggio, qualunque cosa sia scelta in alto
   const tuttiNelRaggio = () => stato.centro ? QT.preparaPunti(stato.punti, stato.centro.lat, stato.centro.lon, stato.raggio, null) : [];
   $("btn-rifugio").addEventListener("click", () => {

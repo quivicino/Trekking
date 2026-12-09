@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=46">
+  <link rel="stylesheet" href="style.css?v=47">
   <link rel="stylesheet" href="qui-tema.css?v=1">
   <script src="colori-notturni.js?v=2" data-chiave="trekking.notturni"></script>
 </head>
@@ -161,6 +161,7 @@
           </button>
         </div>
         <div class="pi-num" id="pi-num"></div>
+        <p class="pi-salvato" id="pi-salvato" hidden></p>
         <div class="pi-profilo" id="pi-profilo" role="img" aria-label="Profilo altimetrico del percorso"></div>
         <div class="pi-fondo" id="pi-fondo"></div>
         <div class="pi-meteo" id="pi-meteo" aria-live="polite" hidden></div>
@@ -169,6 +170,17 @@
           <button class="pi-gpx pi-btn-meteo" id="btn-perc-sat" type="button" aria-expanded="false" aria-controls="pi-sat">Satellite</button>
           <button class="pi-gpx pi-btn-meteo" id="btn-perc-meteo" type="button" aria-expanded="false" aria-controls="pi-meteo">Meteo</button>
           <button class="pi-gpx" id="btn-perc-gpx" type="button">Salva GPX</button>
+          <button class="pi-gpx pi-salva" id="pi-salva" type="button">Salva senza rete</button>
+        </div>
+      </div>
+
+      <div class="senza-rete" id="senza-rete" role="dialog" aria-modal="true" aria-labelledby="sr-titolo" hidden>
+        <div class="sr-box">
+          <div class="sr-icona" aria-hidden="true"><svg viewBox="0 0 24 24" width="34" height="34"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="19" r="1.6" fill="currentColor"/><path d="M3 3l18 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></div>
+          <h2 id="sr-titolo">Senza rete</h2>
+          <p class="sr-testo" id="sr-testo"></p>
+          <p class="sr-consiglio" id="sr-consiglio"></p>
+          <button class="btn-perc-vai sr-ok" id="sr-ok" type="button">Ho capito</button>
         </div>
       </div>
 
@@ -484,7 +496,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="config.js?v=45"></script>
   <script src="core.js?v=27"></script>
-  <script src="app.js?v=45"></script>
+  <script src="app.js?v=46"></script>
   <script src="installa.js?v=20"></script>
 
   <!-- Statistiche d'uso anonime, senza cookie: https://trekking.goatcounter.com

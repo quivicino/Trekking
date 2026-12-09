@@ -1025,3 +1025,23 @@ body::after { bottom: 0; height: env(safe-area-inset-bottom, 0px); }
 .ps-attesa { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-weight: 600; background: rgba(0,0,0,.35); }
 .ps-attesa[hidden] { display: none; }
 .ps-date .ps-modo { margin-left: auto; border: 2px solid var(--percorso); color: var(--percorso); font-weight: 700; }
+
+/* ---- v48: percorso salvato per l'uso senza rete ---- */
+.pi-sotto { flex-wrap: wrap; }
+.pi-salva { border-color: var(--libero); color: var(--libero); }
+.pi-salvato { margin: 2px 0 0; font-size: 13px; font-weight: 600; color: var(--libero); }
+.pi-salvato[hidden] { display: none; }
+.pi-togli-salvato { margin-left: 6px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--bordo); background: none; color: var(--testo-2); font: 600 12px var(--font-body); }
+.tag-percorso { background: var(--percorso); color: #fff; }
+.icona-percorso { color: var(--percorso); display: grid; place-items: center; }
+.tag-percorso { padding: 1px 6px; border-radius: 6px; }
+/* Finestra «Senza rete»: compare quando si tenta qualcosa che ha bisogno di internet */
+.senza-rete { position: fixed; inset: 0; z-index: 3000; display: grid; place-items: center; padding: 20px; background: rgba(0,0,0,.45); }
+.senza-rete[hidden] { display: none; }
+.sr-box { width: min(380px, 100%); padding: 20px 18px 16px; border-radius: 18px; background: var(--superficie); color: var(--testo); box-shadow: var(--ombra); text-align: center; border-top: 5px solid var(--pieno); }
+.sr-icona { color: var(--pieno); }
+.sr-box h2 { margin: 4px 0 6px; font: 700 22px/1.2 var(--font-display); }
+.sr-testo { margin: 0 0 8px; font-size: 15px; line-height: 1.4; }
+.sr-consiglio { margin: 0 0 14px; font-size: 14px; line-height: 1.4; color: var(--testo-2); }
+.sr-consiglio:empty { display: none; }
+.sr-ok { width: 100%; }
