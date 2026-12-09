@@ -3,7 +3,7 @@
  */
 window.QT_CONFIG = {
   // Versione dell'app, mostrata in fondo alla pagina Elenco. Aumentala a ogni aggiornamento.
-  versione: "47",
+  versione: "48",
 
   // Immagine satellitare Sentinel-2 della zona del percorso (Copernicus Data Space, Sentinel Hub WMS).
   // L'ID è di una configurazione «Simple Sentinel-2 L2A template»: è visibile a tutti e ogni immagine usa la quota gratuita dell'account.
